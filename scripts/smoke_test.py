@@ -354,14 +354,15 @@ def run_native_checks(top: Path, platform: str, work: Path) -> None:
         sdk = run(["xcrun", "--show-sdk-path"]).stdout.strip()
         base_flags.extend(["-isysroot", sdk])
         env["SDKROOT"] = sdk
-        # Upstream macOS LLVM tarballs ship libc++; wire its path if present so C++23 works cleanly.
+        # Upstream macOS LLVM tarballs ship standalone libc++/libc++abi (unlike SDK libc++.tbd,
+        # upstream libc++.dylib does not re-export libc++abi symbols), so link -lc++abi explicitly.
         libcxx_inc = top / "include" / "c++" / "v1"
         libcxx_lib = top / "lib" / "c++"
         if libcxx_inc.is_dir():
             if libcxx_lib.is_dir():
-                base_flags.extend(["-L", str(libcxx_lib), f"-Wl,-rpath,{libcxx_lib}"])
+                base_flags.extend(["-L", str(libcxx_lib), f"-Wl,-rpath,{libcxx_lib}", "-lc++abi"])
             elif (top / "lib" / "libc++.dylib").exists():
-                base_flags.extend(["-L", str(top / "lib"), f"-Wl,-rpath,{top / 'lib'}"])
+                base_flags.extend(["-L", str(top / "lib"), f"-Wl,-rpath,{top / 'lib'}", "-lc++abi"])
 
     src_dir = work / "smoke_src"
     src_dir.mkdir(parents=True, exist_ok=True)
