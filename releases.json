@@ -25,5 +25,37 @@
         "digest": "sha256:9934047bc48cc04026927621c397ac65729ca15483af6ef1663bcf8d54727618"
       }
     ]
+  },
+  {
+    "version": "22.1.0",
+    "upstream_tag": "llvmorg-22.1.0",
+    "published_at": "2026-12-30T16:00:32Z",
+    "assets": [
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 438,
+        "digest": "sha256:25b47e801a0fb4931b83e3325108b3950f05f0bda8fda964ed669cc39da40e2d"
+      },
+      {
+        "name": "llvm-clang-slim-22.1.0-linux-aarch64.tar.zst",
+        "size": 261243534,
+        "digest": "sha256:b58d54d9efb6d4665e83bb35e2afbccb659dad4836ecec07307d2477e8b993e0"
+      },
+      {
+        "name": "llvm-clang-slim-22.1.0-linux-x86_64.tar.zst",
+        "size": 244492903,
+        "digest": "sha256:62848117d5b9dc2cf662f73b9c395b3489afc00c8c1459ad6d7bdabf4bc44e0e"
+      },
+      {
+        "name": "llvm-clang-slim-22.1.0-windows-aarch64.zip",
+        "size": 450564506,
+        "digest": "sha256:4d682cb4a6eae8d12d6cf31d44b808396f1c82c1fedc916d4efbba9d2fbff99c"
+      },
+      {
+        "name": "llvm-clang-slim-22.1.0-windows-x86_64.zip",
+        "size": 484526917,
+        "digest": "sha256:43a18ee73d02148ee67e5669cb6aa26c39a9a1e845cd5e5e89dc94181c3d0d71"
+      }
+    ]
   }
 ]
