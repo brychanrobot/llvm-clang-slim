@@ -1,0 +1,271 @@
+name: Sync LLVM Releases
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Specific LLVM version X.Y.Z to sync (blank = latest 3 stable releases)"
+        required: false
+        type: string
+        default: ""
+      force:
+        description: "Rebuild assets even if already published"
+        required: false
+        type: boolean
+        default: false
+      windows_arm_runner:
+        description: "Runner label for windows-aarch64"
+        required: false
+        type: string
+        default: "windows-11-arm"
+
+concurrency:
+  group: sync-releases
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.discover.outputs.matrix }}
+      has_work: ${{ steps.discover.outputs.has_work }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: discover
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_VERSION: ${{ inputs.version || '' }}
+          INPUT_FORCE: ${{ inputs.force || false }}
+          INPUT_WIN_ARM_RUNNER: ${{ inputs.windows_arm_runner || 'windows-11-arm' }}
+        run: |
+          args=(--target-repo "${{ github.repository }}" --windows-arm-runner "$INPUT_WIN_ARM_RUNNER" --github-output "$GITHUB_OUTPUT")
+          if [ -n "$INPUT_VERSION" ]; then
+            args+=(--version "$INPUT_VERSION")
+          fi
+          if [ "$INPUT_FORCE" = "true" ]; then
+            args+=(--force)
+          fi
+          python scripts/discover_releases.py "${args[@]}"
+
+  repackage:
+    needs: discover
+    if: needs.discover.outputs.has_work == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.discover.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install zstd and xz (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zstd xz-utils
+      - name: Install zstd and xz (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          command -v zstd >/dev/null || brew install zstd
+          command -v xz >/dev/null || brew install xz
+      - name: Install zstd and xz (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          if ! command -v zstd >/dev/null 2>&1; then
+            if command -v choco >/dev/null 2>&1; then
+              choco install zstandard -y --no-progress
+            else
+              winget install --id facebook.zstd --exact --silent --accept-package-agreements --accept-source-agreements
+            fi
+          fi
+          command -v zstd >/dev/null 2>&1 || find /c/ProgramData/chocolatey /c/Users -name zstd.exe 2>/dev/null || true
+      - name: Repackage ${{ matrix.version }} ${{ matrix.platform }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          args=(
+            --version "${{ matrix.version }}"
+            --platform "${{ matrix.platform }}"
+            --upstream-asset "${{ matrix.upstream_asset }}"
+            --upstream-url "${{ matrix.upstream_url }}"
+            --upstream-digest "${{ matrix.upstream_digest }}"
+            --output "dist/${{ matrix.output_asset }}"
+            --archive-format "${{ matrix.archive_format }}"
+          )
+          if [ -n "${{ matrix.attestation_url }}" ]; then
+            args+=(--attestation-url "${{ matrix.attestation_url }}" --require-attestation)
+          fi
+          python scripts/repackage.py "${args[@]}"
+      - name: Smoke test ${{ matrix.version }} ${{ matrix.platform }}
+        shell: bash
+        run: |
+          args=(
+            --archive "dist/${{ matrix.output_asset }}"
+            --platform "${{ matrix.platform }}"
+            --version "${{ matrix.version }}"
+          )
+          if [ "${{ matrix.native_smoke_test }}" != "true" ]; then
+            args+=(--structural-only)
+          fi
+          python scripts/smoke_test.py "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.version }}-${{ matrix.platform }}
+          path: dist/${{ matrix.output_asset }}
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: [discover, repackage]
+    if: needs.discover.outputs.has_work == 'true' && needs.repackage.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publish GitHub Releases and regenerate SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, re, shutil, subprocess, tempfile
+          from pathlib import Path
+
+          repo = os.environ["REPO"]
+          artifacts_root = Path("artifacts")
+          by_version: dict[str, list[Path]] = {}
+          for d in sorted(artifacts_root.iterdir()):
+              if not d.is_dir():
+                  continue
+              m = re.match(r"^dist-(\d+\.\d+\.\d+)-(.+)$", d.name)
+              if not m:
+                  continue
+              ver = m.group(1)
+              for f in sorted(d.iterdir()):
+                  if f.is_file():
+                      by_version.setdefault(ver, []).append(f)
+
+          def semver_key(v: str) -> tuple[int, ...]:
+              return tuple(int(x) for x in v.split("."))
+
+          def sha256_file(p: Path) -> str:
+              h = hashlib.sha256()
+              with p.open("rb") as fh:
+                  for chunk in iter(lambda: fh.read(4 * 1024 * 1024), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          def gh_json(args: list[str]):
+              proc = subprocess.run(["gh", *args], text=True, capture_output=True, check=False)
+              if proc.returncode != 0:
+                  return None
+              return json.loads(proc.stdout)
+
+          existing_rels = gh_json(["api", f"repos/{repo}/releases?per_page=100"]) or []
+          highest_existing = max(
+              (r["tag_name"] for r in existing_rels if re.match(r"^\d+\.\d+\.\d+$", r["tag_name"])),
+              key=semver_key,
+              default="0.0.0",
+          )
+          highest_ver = max([highest_existing, *by_version.keys()], key=semver_key)
+
+          for ver in sorted(by_version.keys(), key=semver_key):
+              files = by_version[ver]
+              rel = gh_json(["api", f"repos/{repo}/releases/tags/{ver}"])
+              notes = (
+                  f"Unofficial pruned redistribution of upstream "
+                  f"[`llvmorg-{ver}`](https://github.com/llvm/llvm-project/releases/tag/llvmorg-{ver}).\n\n"
+                  f"Usage in `mise.toml`:\n```toml\n[tools]\n\"github:{repo}\" = \"{ver}\"\n```\n\n"
+                  f"Every archive includes Apache-2.0 `LICENSE.TXT` and `PRUNED_FROM.txt` (modification notice & upstream SHA-256)."
+              )
+              if rel is None:
+                  cmd = [
+                      "gh", "release", "create", ver,
+                      "--repo", repo,
+                      "--title", f"LLVM/Clang Slim {ver}",
+                      "--notes", notes,
+                      f"--latest={'true' if ver == highest_ver else 'false'}",
+                  ]
+                  subprocess.run(cmd, check=True)
+              subprocess.run(
+                  ["gh", "release", "upload", ver, *[str(f) for f in files], "--repo", repo, "--clobber"],
+                  check=True,
+              )
+
+              # Regenerate SHA256SUMS.txt across all binary assets on the release.
+              rel_after = gh_json(["api", f"repos/{repo}/releases/tags/{ver}"])
+              uploaded_by_name = {f.name: f for f in files}
+              with tempfile.TemporaryDirectory() as td:
+                  td_path = Path(td)
+                  lines = []
+                  for asset in sorted(rel_after["assets"], key=lambda a: a["name"]):
+                      name = asset["name"]
+                      if name == "SHA256SUMS.txt":
+                          continue
+                      if name in uploaded_by_name:
+                          digest = sha256_file(uploaded_by_name[name])
+                      else:
+                          subprocess.run(
+                              ["gh", "release", "download", ver, "--repo", repo, "--pattern", name, "--dir", str(td_path)],
+                              check=True,
+                          )
+                          digest = sha256_file(td_path / name)
+                      lines.append(f"{digest}  {name}")
+                  sums = td_path / "SHA256SUMS.txt"
+                  sums.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                  subprocess.run(
+                      ["gh", "release", "upload", ver, str(sums), "--repo", repo, "--clobber"],
+                      check=True,
+                  )
+
+          # Update releases.json manifest on main.
+          all_rels = gh_json(["api", f"repos/{repo}/releases?per_page=100"]) or []
+          manifest = []
+          for r in sorted(
+              (r for r in all_rels if re.match(r"^\d+\.\d+\.\d+$", r["tag_name"])),
+              key=lambda r: semver_key(r["tag_name"]),
+              reverse=True,
+          ):
+              manifest.append(
+                  {
+                      "version": r["tag_name"],
+                      "upstream_tag": f"llvmorg-{r['tag_name']}",
+                      "published_at": r.get("published_at"),
+                      "assets": [
+                          {
+                              "name": a["name"],
+                              "size": a["size"],
+                              "digest": a.get("digest"),
+                          }
+                          for a in sorted(r["assets"], key=lambda a: a["name"])
+                      ],
+                  }
+              )
+          Path("releases.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          PY
+      - name: Commit updated releases.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add releases.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update releases.json [skip ci]"
+            git push origin HEAD:main
+          fi

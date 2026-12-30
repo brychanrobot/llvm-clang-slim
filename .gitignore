@@ -1,0 +1,13 @@
+dist/
+work/
+tmp/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+*.tar.zst
+*.tar.xz
+*.tar.gz
+*.zip
+*.jsonl
+*.sig

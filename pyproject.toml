@@ -1,0 +1,15 @@
+[project]
+name = "llvm-clang-slim"
+version = "0.1.0"
+description = "Unofficial pruned redistribution tooling for upstream LLVM/Clang release binaries"
+readme = "README.md"
+license = "Apache-2.0 WITH LLVM-exception"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts"]
