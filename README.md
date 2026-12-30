@@ -27,7 +27,7 @@ No `asset_pattern` override is needed — release tags strip `llvmorg-` and arch
 
 Every release also ships `SHA256SUMS.txt` generated across all published binary archives. Upstream macOS archives are included whenever published and skipped gracefully when absent (for example, `23.1.8` currently ships Linux and Windows ARM64 only). The `publish` job publishes whichever platform archives succeed even if another runner leg fails (e.g. during transient GitHub macOS capacity outages), and the 6-hour scheduled sync retries missing platforms idempotently.
 
-> **macOS notes:** Upstream macOS `compiler-rt` runtimes (TSan/libFuzzer) link Apple's system `/usr/lib/libc++.1.dylib`, while the archive also bundles standalone `include/c++/v1` and `lib/libc++.dylib`. When compiling with sanitizers or libFuzzer on macOS, pair with the SDK headers (`-nostdinc++ -isystem "$(xcrun --show-sdk-path)/usr/include/c++/v1"`) to avoid loading two conflicting `libc++` runtimes. If instead you explicitly link the bundled `lib/libc++.dylib`, also pass `-lc++abi`.
+> **macOS notes:** Upstream macOS `compiler-rt` runtimes (TSan/libFuzzer) link Apple's system `/usr/lib/libc++.1.dylib`, while the archive also bundles standalone `include/c++/v1` and `lib/libc++.dylib`. When compiling with sanitizers or libFuzzer on macOS, pair with the SDK headers (`-nostdinc++ -isystem "$(xcrun --show-sdk-path)/usr/include/c++/v1"`) to avoid loading two conflicting `libc++` runtimes. If instead you explicitly link the bundled `lib/libc++.dylib`, also pass `-lc++abi`. Additionally, upstream LLVM 22.1.0's `libclang_rt.tsan_osx_dynamic.dylib` links cleanly but currently segfaults at runtime on macOS 26 (`macos-latest`).
 
 ## Kept vs. Pruned Components
 
