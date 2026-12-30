@@ -33,8 +33,8 @@
     "assets": [
       {
         "name": "SHA256SUMS.txt",
-        "size": 438,
-        "digest": "sha256:25b47e801a0fb4931b83e3325108b3950f05f0bda8fda964ed669cc39da40e2d"
+        "size": 549,
+        "digest": "sha256:c2cbe937df67e3cc84cb746997141217583ed6ebe43a4b2aa4c8a20b9d8b4c14"
       },
       {
         "name": "llvm-clang-slim-22.1.0-linux-aarch64.tar.zst",
@@ -45,6 +45,11 @@
         "name": "llvm-clang-slim-22.1.0-linux-x86_64.tar.zst",
         "size": 244492903,
         "digest": "sha256:62848117d5b9dc2cf662f73b9c395b3489afc00c8c1459ad6d7bdabf4bc44e0e"
+      },
+      {
+        "name": "llvm-clang-slim-22.1.0-macos-aarch64.tar.zst",
+        "size": 171197429,
+        "digest": "sha256:85c2ee04f40eb56f46d98a4499b7b7c0d76a2083625cc6f14d4fdfeda36a584a"
       },
       {
         "name": "llvm-clang-slim-22.1.0-windows-aarch64.zip",
