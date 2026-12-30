@@ -27,6 +27,8 @@ No `asset_pattern` override is needed — release tags strip `llvmorg-` and arch
 
 Every release also ships `SHA256SUMS.txt` generated across all published binary archives. Upstream macOS archives are included whenever published and skipped gracefully when absent (for example, `23.1.8` currently ships Linux and Windows ARM64 only). The `publish` job publishes whichever platform archives succeed even if another runner leg fails (e.g. during transient GitHub macOS capacity outages), and the 6-hour scheduled sync retries missing platforms idempotently.
 
+> **macOS notes:** Upstream macOS tarballs ship standalone `libc++.dylib` / `libc++abi.dylib` (unlike Apple's SDK `libc++.tbd`, upstream `libc++.dylib` does not re-export `libc++abi`), so linking against the bundled `libc++` requires `-lc++abi`. Also, upstream LLVM 22.1.0's TSan runtime (`libclang_rt.tsan_osx_dynamic.dylib`) is retained and links cleanly, though executing TSan binaries currently segfaults on macOS 26 (`macos-latest`).
+
 ## Kept vs. Pruned Components
 
 **Kept:**
