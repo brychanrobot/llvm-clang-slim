@@ -1,0 +1,29 @@
+[
+  {
+    "version": "23.1.8",
+    "upstream_tag": "llvmorg-23.1.8",
+    "published_at": "2026-12-30T15:28:50Z",
+    "assets": [
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 330,
+        "digest": "sha256:f7fd7b286a0eb693ae535be6683ca93b83209dbde0a53dce3513c240a7bf0a9f"
+      },
+      {
+        "name": "llvm-clang-slim-23.1.8-linux-aarch64.tar.zst",
+        "size": 271443239,
+        "digest": "sha256:09e66c6f64d8ac695dbd0fc0b7fe9b4f2d11876ba28156da434c82714d645403"
+      },
+      {
+        "name": "llvm-clang-slim-23.1.8-linux-x86_64.tar.zst",
+        "size": 255748079,
+        "digest": "sha256:c9852f7505f216fb783fed257047e8f2067babf34a8281e83dc894a50988d674"
+      },
+      {
+        "name": "llvm-clang-slim-23.1.8-windows-aarch64.zip",
+        "size": 517439852,
+        "digest": "sha256:9934047bc48cc04026927621c397ac65729ca15483af6ef1663bcf8d54727618"
+      }
+    ]
+  }
+]
