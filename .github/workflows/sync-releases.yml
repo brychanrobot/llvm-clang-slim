@@ -130,7 +130,7 @@ jobs:
 
   publish:
     needs: [discover, repackage]
-    if: needs.discover.outputs.has_work == 'true' && needs.repackage.result == 'success'
+    if: ${{ !cancelled() && needs.discover.outputs.has_work == 'true' && (needs.repackage.result == 'success' || needs.repackage.result == 'failure') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -151,16 +151,21 @@ jobs:
           repo = os.environ["REPO"]
           artifacts_root = Path("artifacts")
           by_version: dict[str, list[Path]] = {}
-          for d in sorted(artifacts_root.iterdir()):
-              if not d.is_dir():
-                  continue
-              m = re.match(r"^dist-(\d+\.\d+\.\d+)-(.+)$", d.name)
-              if not m:
-                  continue
-              ver = m.group(1)
-              for f in sorted(d.iterdir()):
-                  if f.is_file():
-                      by_version.setdefault(ver, []).append(f)
+          if artifacts_root.is_dir():
+              for d in sorted(artifacts_root.iterdir()):
+                  if not d.is_dir():
+                      continue
+                  m = re.match(r"^dist-(\d+\.\d+\.\d+)-(.+)$", d.name)
+                  if not m:
+                      continue
+                  ver = m.group(1)
+                  for f in sorted(d.iterdir()):
+                      if f.is_file():
+                          by_version.setdefault(ver, []).append(f)
+
+          if not by_version:
+              print("No repackaged artifacts available to publish.")
+              raise SystemExit(0)
 
           def semver_key(v: str) -> tuple[int, ...]:
               return tuple(int(x) for x in v.split("."))

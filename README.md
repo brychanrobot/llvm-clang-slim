@@ -25,7 +25,7 @@ No `asset_pattern` override is needed — release tags strip `llvmorg-` and arch
 | `windows-x86_64` | `clang+llvm-<v>-x86_64-pc-windows-msvc.tar.{zst,xz}` | `llvm-clang-slim-<v>-windows-x86_64.zip` |
 | `windows-aarch64` | `clang+llvm-<v>-aarch64-pc-windows-msvc.tar.{zst,xz}` | `llvm-clang-slim-<v>-windows-aarch64.zip` |
 
-Every release also ships `SHA256SUMS.txt` generated across all published binary archives. Upstream macOS archives are included whenever published and skipped gracefully when absent (for example, `23.1.8` currently ships Linux and Windows ARM64 only).
+Every release also ships `SHA256SUMS.txt` generated across all published binary archives. Upstream macOS archives are included whenever published and skipped gracefully when absent (for example, `23.1.8` currently ships Linux and Windows ARM64 only). The `publish` job publishes whichever platform archives succeed even if another runner leg fails (e.g. during transient GitHub macOS capacity outages), and the 6-hour scheduled sync retries missing platforms idempotently.
 
 ## Kept vs. Pruned Components
 
