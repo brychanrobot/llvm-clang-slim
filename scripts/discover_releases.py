@@ -32,7 +32,7 @@ class PlatformSpec:
 
 def default_platform_specs(windows_arm_runner: str = "windows-11-arm") -> list[PlatformSpec]:
     return [
-        PlatformSpec("linux-x86_64", "ubuntu-latest", "tar.zst", True),
+        PlatformSpec("linux-x86_64", "ubuntu-24.04", "tar.zst", True),
         PlatformSpec("linux-aarch64", "ubuntu-24.04-arm", "tar.zst", True),
         PlatformSpec("macos-aarch64", "macos-latest", "tar.zst", True),
         PlatformSpec("windows-x86_64", "windows-latest", "zip", True),

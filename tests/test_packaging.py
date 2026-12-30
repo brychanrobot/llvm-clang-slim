@@ -228,3 +228,34 @@ def test_normalize_relpath() -> None:
     assert rp.normalize_relpath("./LLVM-23.1.8-Linux-X64/lib/clang/23/include/stdint.h") == "lib/clang/23/include/stdint.h"
     assert rp.normalize_relpath("LLVM-23.1.8-Linux-X64/") == ""
     assert rp.normalize_relpath("LLVM-23.1.8-Linux-X64") == ""
+
+
+def test_zip_preserves_empty_include_dir_and_macos_sibling_rpath(tmp_path) -> None:
+    import smoke_test as st
+
+    staging = tmp_path / "staging"
+    top_name = "llvm-clang-slim-22.1.0-windows-x86_64"
+    top = staging / top_name
+    (top / "bin").mkdir(parents=True)
+    (top / "lib").mkdir(parents=True)
+    (top / "include").mkdir(parents=True)
+    (top / "bin" / "clang.exe").write_bytes(b"mz")
+    (top / "LICENSE.TXT").write_text("Apache License", encoding="utf-8")
+    (top / "PRUNED_FROM.txt").write_text("llvmorg-22.1.0", encoding="utf-8")
+
+    out_zip = tmp_path / f"{top_name}.zip"
+    rp.create_output_archive(staging, top_name, out_zip, "zip", 15)
+
+    extracted = tmp_path / "extracted"
+    extracted.mkdir()
+    st.extract_archive(out_zip, extracted)
+    assert (extracted / top_name / "include").is_dir()
+
+    lib_dir = tmp_path / "lib"
+    lib_dir.mkdir()
+    dylib = lib_dir / "libc++.1.0.dylib"
+    dylib.write_bytes(b"")
+    sibling = lib_dir / "libc++abi.1.dylib"
+    sibling.write_bytes(b"")
+    assert st._resolve_macho_dep("@rpath/libc++abi.1.dylib", dylib, []) is True
+    assert st._resolve_macho_dep("@rpath/missing.dylib", dylib, []) is False

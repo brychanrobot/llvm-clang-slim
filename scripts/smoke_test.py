@@ -124,10 +124,13 @@ def extract_archive(archive: Path, dest: Path) -> None:
     elif archive.name.endswith(".zip"):
         with zipfile.ZipFile(archive, "r") as zf:
             for info in zf.infolist():
+                if info.is_dir():
+                    (dest / info.filename).mkdir(parents=True, exist_ok=True)
+                    continue
                 out = zf.extract(info, dest)
                 # Preserve Unix executable bits stored in zip external_attr if present.
                 unix_mode = (info.external_attr >> 16) & 0o777
-                if unix_mode and not info.is_dir() and os.name != "nt":
+                if unix_mode and os.name != "nt":
                     os.chmod(out, unix_mode)
     else:
         raise ValueError(f"Unsupported archive format: {archive}")
@@ -258,6 +261,9 @@ def _resolve_macho_dep(dep: str, binary: Path, rpaths: list[str]) -> bool:
                 expanded = str(binary.parent) + expanded.removeprefix("@executable_path")
             if (Path(expanded) / suffix).exists():
                 return True
+        # Shared libraries under lib/ may omit LC_RPATH and inherit the caller's rpath.
+        if not rpaths and binary.parent.name == "lib":
+            return (binary.parent / suffix).exists()
         return False
     return Path(dep).exists()
 
@@ -351,8 +357,11 @@ def run_native_checks(top: Path, platform: str, work: Path) -> None:
         # Upstream macOS LLVM tarballs ship libc++; wire its path if present so C++23 works cleanly.
         libcxx_inc = top / "include" / "c++" / "v1"
         libcxx_lib = top / "lib" / "c++"
-        if libcxx_inc.is_dir() and libcxx_lib.is_dir():
-            base_flags.extend(["-L", str(libcxx_lib), f"-Wl,-rpath,{libcxx_lib}"])
+        if libcxx_inc.is_dir():
+            if libcxx_lib.is_dir():
+                base_flags.extend(["-L", str(libcxx_lib), f"-Wl,-rpath,{libcxx_lib}"])
+            elif (top / "lib" / "libc++.dylib").exists():
+                base_flags.extend(["-L", str(top / "lib"), f"-Wl,-rpath,{top / 'lib'}"])
 
     src_dir = work / "smoke_src"
     src_dir.mkdir(parents=True, exist_ok=True)

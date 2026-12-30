@@ -695,6 +695,10 @@ def create_output_archive(staging_parent: Path, top_name: str, output: Path, fmt
             for path in sorted(top_dir.rglob("*")):
                 arcname = f"{top_name}/{path.relative_to(top_dir).as_posix()}"
                 if path.is_dir():
+                    if not any(path.iterdir()):
+                        zi = zipfile.ZipInfo(f"{arcname}/")
+                        zi.external_attr = 0o040755 << 16
+                        zf.writestr(zi, b"")
                     continue
                 zf.write(path, arcname)
     else:
