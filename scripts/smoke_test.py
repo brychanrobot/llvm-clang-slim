@@ -354,15 +354,11 @@ def run_native_checks(top: Path, platform: str, work: Path) -> None:
         sdk = run(["xcrun", "--show-sdk-path"]).stdout.strip()
         base_flags.extend(["-isysroot", sdk])
         env["SDKROOT"] = sdk
-        # Upstream macOS LLVM tarballs ship standalone libc++/libc++abi (unlike SDK libc++.tbd,
-        # upstream libc++.dylib does not re-export libc++abi symbols), so link -lc++abi explicitly.
-        libcxx_inc = top / "include" / "c++" / "v1"
-        libcxx_lib = top / "lib" / "c++"
-        if libcxx_inc.is_dir():
-            if libcxx_lib.is_dir():
-                base_flags.extend(["-L", str(libcxx_lib), f"-Wl,-rpath,{libcxx_lib}", "-lc++abi"])
-            elif (top / "lib" / "libc++.dylib").exists():
-                base_flags.extend(["-L", str(top / "lib"), f"-Wl,-rpath,{top / 'lib'}", "-lc++abi"])
+        # Upstream macOS compiler-rt (TSan/libFuzzer) links Apple's system /usr/lib/libc++.1.dylib;
+        # pair with the SDK's libc++ headers so a second bundled libc++.dylib isn't loaded alongside it.
+        sdk_libcxx_inc = Path(sdk) / "usr" / "include" / "c++" / "v1"
+        if sdk_libcxx_inc.is_dir():
+            base_flags.extend(["-nostdinc++", "-isystem", str(sdk_libcxx_inc)])
 
     src_dir = work / "smoke_src"
     src_dir.mkdir(parents=True, exist_ok=True)
@@ -408,20 +404,7 @@ def run_native_checks(top: Path, platform: str, work: Path) -> None:
             [clangxx, *base_flags, "-fsanitize=thread", "-pthread", str(tsan_file), "-o", str(tsan_bin)],
             env=env,
         )
-        if platform.startswith("macos-"):
-            tsan_proc = run([str(tsan_bin)], env=env, check=False)
-            if tsan_proc.returncode != 0:
-                print(
-                    f"WARNING: macOS TSan binary linked cleanly but exited with {tsan_proc.returncode} "
-                    "(known upstream LLVM standalone/macOS 26 TSan runtime issue); continuing smoke tests.",
-                    flush=True,
-                )
-                if tsan_proc.stdout:
-                    print(tsan_proc.stdout, flush=True)
-                if tsan_proc.stderr:
-                    print(tsan_proc.stderr, flush=True)
-        else:
-            run([str(tsan_bin)], env=env)
+        run([str(tsan_bin)], env=env)
 
         fuzz_file = src_dir / "fuzz.cpp"
         fuzz_file.write_text(FUZZER_SOURCE, encoding="utf-8")
