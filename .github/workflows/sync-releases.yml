@@ -35,7 +35,7 @@ jobs:
       matrix: ${{ steps.discover.outputs.matrix }}
       has_work: ${{ steps.discover.outputs.has_work }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -64,7 +64,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.discover.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -133,7 +133,7 @@ jobs:
     if: ${{ !cancelled() && needs.discover.outputs.has_work == 'true' && (needs.repackage.result == 'success' || needs.repackage.result == 'failure') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
       - uses: actions/download-artifact@v4
